@@ -1,0 +1,343 @@
+//@version=6
+indicator("Gold SMC Pro v0.1", overlay=true, max_labels_count=500, max_lines_count=500)
+
+//=========================================================
+// INPUTS
+//=========================================================
+
+groupStructure = "Structure"
+
+swingStrength = input.int(5, "Swing Strength", minval=2, maxval=20)
+
+showStructure = input.bool(true, "Show HH HL LH LL")
+
+//=========================================================
+// COLORS
+//=========================================================
+
+bullColor = color.rgb(35, 57, 218)
+bearColor = color.rgb(255,70,70)
+weakColor = color.rgb(255,170,0)
+
+//=========================================================
+// CONFIRMED SWINGS
+//=========================================================
+
+swingHigh = ta.pivothigh(high, swingStrength, swingStrength)
+swingLow  = ta.pivotlow(low, swingStrength, swingStrength)
+
+//=========================================================
+// STRUCTURE MEMORY
+//=========================================================
+
+var float lastHigh = na
+var float prevHigh = na
+
+var float lastLow = na
+var float prevLow = na
+
+var int lastHighBar = na
+var int lastLowBar = na
+
+if not na(swingHigh)
+    prevHigh := lastHigh
+    lastHigh := swingHigh
+    lastHighBar := bar_index - swingStrength
+
+if not na(swingLow)
+    prevLow := lastLow
+    lastLow := swingLow
+    lastLowBar := bar_index - swingStrength
+
+//=========================================================
+// STRUCTURE TYPE
+//=========================================================
+
+bool isHH = false
+bool isLH = false
+bool isHL = false
+bool isLL = false
+
+if not na(swingHigh) and not na(prevHigh)
+    isHH := swingHigh > prevHigh
+    isLH := swingHigh < prevHigh
+
+if not na(swingLow) and not na(prevLow)
+    isHL := swingLow > prevLow
+    isLL := swingLow < prevLow
+
+//=========================================================
+// LABELS
+//=========================================================
+
+float labelOffset = ta.atr(14) * 0.45
+
+drawLabel(_x,_y,_txt,_clr)=>
+
+    label.new(
+         x=_x,
+         y=_y,
+         text=_txt,
+         style=label.style_none,
+         textcolor=_clr,
+         color=color.new(color.black,100),
+         size=size.small)
+
+if showStructure and isHH
+    drawLabel(
+         bar_index-swingStrength,
+         swingHigh + labelOffset,
+         "HH",
+         bullColor)
+
+if showStructure and isLH
+    drawLabel(
+         bar_index-swingStrength,
+         swingHigh + labelOffset,
+         "LH",
+         weakColor)
+
+if showStructure and isHL
+    drawLabel(
+         bar_index-swingStrength,
+         swingLow - labelOffset,
+         "HL",
+         bullColor)
+
+if showStructure and isLL
+    drawLabel(
+         bar_index-swingStrength,
+         swingLow - labelOffset,
+         "LL",
+         bearColor)
+         //=========================================================
+// BOS ENGINE
+//=========================================================
+
+var bool highBroken = false
+var bool lowBroken = false
+
+if not na(swingHigh)
+    highBroken := false
+
+if not na(swingLow)
+    lowBroken := false
+
+bullBOS = false
+bearBOS = false
+
+// Bullish BOS (Close Above Swing High)
+if not highBroken and not na(lastHigh)
+
+    if close > lastHigh
+
+        bullBOS := true
+        highBroken := true
+
+// Bearish BOS (Close Below Swing Low)
+if not lowBroken and not na(lastLow)
+
+    if close < lastLow
+
+        bearBOS := true
+        lowBroken := true
+        //=========================================================
+// DRAW BOS
+//=========================================================
+
+drawBOS(_startBar, _price, _text, _color)=>
+
+    line.new(
+         x1=_startBar,
+         y1=_price,
+         x2=bar_index,
+         y2=_price,
+         color=_color,
+         width=2)
+
+    int mid = math.round((_startBar + bar_index) / 2)
+
+    label.new(
+         x=mid,
+         y=_price,
+         text=_text,
+         style=label.style_none,
+         textcolor=_color,
+         color=color.new(color.black,100),
+         size=size.small)
+
+if bullBOS
+
+    drawBOS(
+         lastHighBar,
+         lastHigh,
+         "BOS",
+         bullColor)
+
+if bearBOS
+
+    drawBOS(
+         lastLowBar,
+         lastLow,
+         "BOS",
+         bearColor)
+         //=========================================================
+// TREND ENGINE
+//=========================================================
+
+var int trend = 0
+// 0 = Neutral
+// 1 = Bullish
+// -1 = Bearish
+
+var string lastEvent = "None"
+
+bullCHoCH = false
+bearCHoCH = false
+
+// First BOS defines trend
+if trend == 0
+    if bullBOS
+        trend := 1
+        lastEvent := "Bull BOS"
+
+    if bearBOS
+        trend := -1
+        lastEvent := "Bear BOS"
+
+// Continuation BOS
+if trend == 1 and bullBOS
+    lastEvent := "Bull BOS"
+
+if trend == -1 and bearBOS
+    lastEvent := "Bear BOS"
+
+// Change of Character
+if trend == 1 and bearBOS
+
+    bearCHoCH := true
+    trend := -1
+    lastEvent := "Bear CHoCH"
+
+if trend == -1 and bullBOS
+
+    bullCHoCH := true
+    trend := 1
+    lastEvent := "Bull CHoCH"
+    //=========================================================
+// DASHBOARD
+//=========================================================
+
+var table dash = table.new(position.top_right,2,2,border_width=1)
+
+if barstate.islast
+
+    table.cell(
+         dash,
+         0,
+         0,
+         "Trend",
+         bgcolor=color.black,
+         text_color=color.white)
+
+    table.cell(
+         dash,
+         1,
+         0,
+         trend == 1 ? "Bullish" :
+         trend == -1 ? "Bearish" :
+         "Neutral",
+         bgcolor=color.black,
+         text_color=
+             trend == 1 ? bullColor :
+             trend == -1 ? bearColor :
+             color.orange)
+
+    table.cell(
+         dash,
+         0,
+         1,
+         "Last Event",
+         bgcolor=color.black,
+         text_color=color.white)
+
+    table.cell(
+         dash,
+         1,
+         1,
+         lastEvent,
+         bgcolor=color.black,
+         text_color=color.white)
+         //=========================================================
+// EQUAL HIGH / LOW ENGINE
+//=========================================================
+
+eqTolerance = input.float(0.15, "EQH/EQL ATR Tolerance", step=0.01, group="Liquidity")
+
+atr = ta.atr(14)
+
+equalHigh = false
+equalLow = false
+
+if not na(swingHigh) and not na(prevHigh)
+
+    equalHigh := math.abs(swingHigh - prevHigh) <= atr * eqTolerance
+
+if not na(swingLow) and not na(prevLow)
+
+    equalLow := math.abs(swingLow - prevLow) <= atr * eqTolerance
+    //=========================================================
+// DRAW EQH / EQL
+//=========================================================
+
+if equalHigh
+
+    drawBOS(
+         lastHighBar,
+         lastHigh,
+         "EQH",
+         color.rgb(0, 0, 0))
+
+if equalLow
+
+    drawBOS(
+         lastLowBar,
+         lastLow,
+         "EQL",
+         color.rgb(0, 0, 0))
+         //=========================================================
+// LIQUIDITY SWEEP ENGINE
+//=========================================================
+
+// Sweep above Equal High
+bullSweep = false
+
+if equalHigh
+
+    bullSweep := high > lastHigh and close < lastHigh
+
+// Sweep below Equal Low
+bearSweep = false
+
+if equalLow
+
+    bearSweep := low < lastLow and close > lastLow
+    //=========================================================
+// DRAW LIQUIDITY SWEEP
+//=========================================================
+
+if bullSweep
+
+    drawBOS(
+         lastHighBar,
+         lastHigh,
+         "Sweep",
+         color.rgb(209, 131, 29))
+
+if bearSweep
+
+    drawBOS(
+         lastLowBar,
+         lastLow,
+         "Sweep",
+         color.orange)
